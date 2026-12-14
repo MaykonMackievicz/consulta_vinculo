@@ -10,17 +10,15 @@ Tanto a execução local quanto a via Docker usam um PostgreSQL externo. Se já 
 
 ### Criar o banco com SQL
 
-No pgAdmin, abra a ferramenta de consulta no banco `postgres` com uma conta administrativa. Execute cada comando separadamente, com confirmação automática ativada. Substitua a senha de exemplo antes de executar.
+Os comandos estão em [sql/01_criar_banco.sql](sql/01_criar_banco.sql). Troque a senha de exemplo antes de executar. O arquivo cria a conta usada pela API e o banco, com essa conta como proprietária.
 
-```sql
-CREATE ROLE usuario_local LOGIN PASSWORD 'senha_local';
+Execute conectado ao banco `postgres` com uma conta administrativa. No pgAdmin, abra a ferramenta de consulta, selecione um comando de cada vez e execute, com confirmação automática ativada, porque o `CREATE DATABASE` não roda junto com outro comando. No `psql`, o arquivo inteiro funciona de uma vez.
+
+```sh
+psql -U postgres -f sql/01_criar_banco.sql
 ```
 
-```sql
-CREATE DATABASE consulta_vinculo OWNER usuario_local;
-```
-
-O primeiro comando cria a conta usada pela API. O segundo cria o banco e define essa conta como proprietária. Para os próximos exemplos SQL, abra uma nova conexão como `usuario_local` no banco `consulta_vinculo`.
+Para os próximos arquivos SQL, conecte-se como `usuario_local` no banco `consulta_vinculo`.
 
 ### Configurar o arquivo de ambiente
 
@@ -93,13 +91,13 @@ Uma pessoa pode ter vários vínculos, inclusive com a mesma empresa. Cada vínc
 
 Abra o [Swagger UI](http://127.0.0.1:8000/docs) para testar as rotas. A [página inicial](http://127.0.0.1:8000/) retorna o status da API, mas não verifica a conexão com o banco.
 
-As tabelas começam vazias e `importador.py` ainda não tem implementação. Para testar uma consulta bem-sucedida, execute este SQL uma vez no banco de simulação.
+As tabelas começam vazias e `importador.py` ainda não tem implementação. Para testar uma consulta bem-sucedida, depois de criar as tabelas com `models.py`, execute [sql/02_dados_exemplo.sql](sql/02_dados_exemplo.sql) no banco de simulação. Ele cadastra uma pessoa, uma empresa e um vínculo fictícios. Pode ser executado mais de uma vez sem duplicar os cadastros.
 
-```sql
-INSERT INTO trabalhadores (cpf, nome, data_nascimento)
-VALUES ('00000000000', 'Pessoa de Teste', '1990-01-01')
-ON CONFLICT (cpf) DO NOTHING;
+```sh
+psql -U usuario_local -d consulta_vinculo -f sql/02_dados_exemplo.sql
 ```
+
+No pgAdmin, abra o arquivo na ferramenta de consulta e execute-o inteiro.
 
 Consulte [GET /consulta/000.000.000-00](http://127.0.0.1:8000/consulta/000.000.000-00) ou execute em outro terminal, no PowerShell ou no Linux.
 
@@ -111,64 +109,36 @@ Invoke-RestMethod 'http://127.0.0.1:8000/consulta/00000000000'
 curl http://127.0.0.1:8000/consulta/00000000000
 ```
 
-Como o cadastro de exemplo não tem vínculos, a API retorna HTTP 200 com a lista vazia.
+A resposta traz a pessoa com um vínculo. Os campos que o exemplo não preenche voltam como `null`.
 
 ```json
 {
   "cpf": "00000000000",
   "nome": "Pessoa de Teste",
   "dataNascimento": "1990-01-01",
-  "elegivel": false,
-  "quantidadeVinculos": 0,
-  "vinculos": [],
+  "elegivel": true,
+  "quantidadeVinculos": 1,
+  "vinculos": [
+    {
+      "matricula": "TESTE-001",
+      "numeroInscricaoEmpregador": "00000000000000",
+      "nomeEmpregador": "Empresa de Teste",
+      "dataAdmissao": "2025-01-10",
+      "vinculoAtivo": true,
+      "remuneracao": 3500.0,
+      "elegivel": true,
+      "...": "demais campos null"
+    }
+  ],
   "ambiente": "SIMULACAO"
 }
 ```
 
-O campo `elegivel` do trabalhador será `true` quando pelo menos um vínculo tiver `elegivel = true`.
-
-### Cadastrar uma empresa e um vínculo
-
-Depois de inserir a pessoa do exemplo anterior, execute o bloco abaixo no mesmo banco. O `INSERT ... SELECT` busca os IDs pelo CPF e pelo CNPJ. Se a pessoa não existir, nenhum vínculo será criado.
-
-```sql
-INSERT INTO empresas (cnpj, razao_social)
-VALUES ('00000000000000', 'Empresa de Teste')
-ON CONFLICT (cnpj) DO NOTHING;
-
-INSERT INTO vinculos (
-    trabalhador_id, empresa_id, matricula, data_admissao,
-    remuneracao, ativo, elegivel, origem_dados
-)
-SELECT t.id, e.id, 'TESTE-001', '2025-01-10',
-       3500.00, TRUE, TRUE, 'SIMULACAO'
-FROM trabalhadores AS t
-CROSS JOIN empresas AS e
-WHERE t.cpf = '00000000000'
-  AND e.cnpj = '00000000000000'
-  AND NOT EXISTS (
-      SELECT 1 FROM vinculos AS v
-      WHERE v.trabalhador_id = t.id AND v.empresa_id = e.id
-        AND v.matricula = 'TESTE-001'
-  );
-```
-
-O `ON CONFLICT` preserva os cadastros já existentes. O `NOT EXISTS` evita repetir a matrícula para o mesmo par de trabalhador e empresa ao executar o exemplo novamente.
+O campo `elegivel` do trabalhador é `true` quando pelo menos um vínculo tem `elegivel = true`. Uma pessoa cadastrada sem vínculos retorna HTTP 200 com `quantidadeVinculos: 0` e a lista vazia. Os vínculos vêm ordenados por data de admissão.
 
 ### Conferir o resultado com SQL
 
-```sql
-SELECT t.cpf, t.nome, v.matricula, e.razao_social,
-       v.remuneracao, v.ativo, v.elegivel
-FROM trabalhadores AS t
-LEFT JOIN vinculos AS v ON v.trabalhador_id = t.id
-LEFT JOIN empresas AS e ON e.id = v.empresa_id
-WHERE t.cpf = '00000000000';
-```
-
-A consulta retorna uma linha por vínculo. O `LEFT JOIN` mantém a pessoa no resultado mesmo quando ela não tem vínculo, com `NULL` nas colunas do vínculo e da empresa. Se o CPF não estiver cadastrado, a consulta retorna zero linhas.
-
-Em um banco inicialmente vazio, repita a consulta à API após os dois cadastros. O resultado agora deve incluir `quantidadeVinculos: 1`, `elegivel: true` e a matrícula `TESTE-001` em `vinculos`.
+Para ver os mesmos dados direto no banco, execute [sql/03_conferir.sql](sql/03_conferir.sql). Ele retorna uma linha por vínculo da pessoa de teste. Se ela não tiver vínculo, a linha aparece com `NULL` nas colunas do vínculo e da empresa. Se o CPF não estiver cadastrado, o resultado vem vazio.
 
 ### Validação e erros
 
