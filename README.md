@@ -24,7 +24,7 @@ O primeiro comando cria a conta usada pela API. O segundo cria o banco e define 
 
 ### Configurar o arquivo de ambiente
 
-Na raiz do projeto, se ainda não tiver um arquivo `.env`, crie-o no PowerShell com `Copy-Item .env.example .env`. Preencha os valores de acordo com sua instalação.
+Na raiz do projeto, se ainda não tiver um arquivo `.env`, crie-o com `Copy-Item .env.example .env` no PowerShell ou `cp .env.example .env` no Linux. Preencha os valores de acordo com sua instalação.
 
 ```dotenv
 DB_USER=usuario_local
@@ -40,9 +40,9 @@ O Git ignora o `.env`. Mantenha as credenciais fora do `.env.example`.
 
 Escolha uma das duas opções. Em ambas, `database.py` testa a conexão e `models.py` cria as tabelas ausentes (`trabalhadores`, `empresas` e `vinculos`).
 
-### Python no Windows
+### Python
 
-Com Python 3.13 instalado, execute no PowerShell a partir da raiz do projeto.
+Com Python 3.13 instalado, execute a partir da raiz do projeto. No Windows, use o PowerShell.
 
 ```powershell
 python -m venv .venv
@@ -52,9 +52,21 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m uvicorn main:app --reload
 ```
 
+No Linux, use o terminal. Se o `venv` não estiver disponível, instale o pacote `python3-venv` da distribuição.
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python database.py
+.venv/bin/python models.py
+.venv/bin/python -m uvicorn main:app --reload
+```
+
 ### Docker Compose
 
 O Compose inicia somente a API. Por padrão, o contêiner acessa o PostgreSQL da máquina pelo endereço `host.docker.internal`. Para usar outro servidor, defina `DOCKER_DB_HOST` no `.env`. Esse valor substitui `DB_HOST` dentro do contêiner.
+
+No Linux, o `compose.yaml` mapeia `host.docker.internal` para o gateway do Docker. O PostgreSQL da máquina precisa aceitar conexões dessa rede: ajuste `listen_addresses` no `postgresql.conf` e libere a faixa do Docker (geralmente `172.16.0.0/12`) no `pg_hba.conf`.
 
 ```sh
 docker compose build
@@ -89,10 +101,14 @@ VALUES ('00000000000', 'Pessoa de Teste', '1990-01-01')
 ON CONFLICT (cpf) DO NOTHING;
 ```
 
-Consulte [GET /consulta/000.000.000-00](http://127.0.0.1:8000/consulta/000.000.000-00) ou execute no PowerShell em outro terminal.
+Consulte [GET /consulta/000.000.000-00](http://127.0.0.1:8000/consulta/000.000.000-00) ou execute em outro terminal, no PowerShell ou no Linux.
 
 ```powershell
 Invoke-RestMethod 'http://127.0.0.1:8000/consulta/00000000000'
+```
+
+```sh
+curl http://127.0.0.1:8000/consulta/00000000000
 ```
 
 Como o cadastro de exemplo não tem vínculos, a API retorna HTTP 200 com a lista vazia.

@@ -29,7 +29,8 @@ class Trabalhador(Base):
 
     vinculos = relationship(
         "Vinculo",
-        back_populates="trabalhador"
+        back_populates="trabalhador",
+        order_by="(Vinculo.data_admissao, Vinculo.id)"
     )
 
 
