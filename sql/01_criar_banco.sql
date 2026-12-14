@@ -4,7 +4,8 @@
 --
 -- O CREATE DATABASE não roda dentro de uma transação. No pgAdmin, selecione
 -- e execute um comando de cada vez. No psql, o arquivo inteiro funciona:
---   psql -U postgres -f sql/01_criar_banco.sql
+--   Windows: psql -U postgres -f sql\01_criar_banco.sql
+--   Linux:   sudo -u postgres psql < sql/01_criar_banco.sql
 
 CREATE ROLE usuario_local LOGIN PASSWORD 'senha_local';
 
